@@ -64,7 +64,7 @@ class CudaKernelInputs final : public KernelInputs {
 
  private:
   std::vector<void*> arg_ptrs_;
-  CUdeviceptr global_scratch_;
+  hipDeviceptr_t global_scratch_;
 };
 
 class CudaTritonKernelManager final : public TritonKernelManager {

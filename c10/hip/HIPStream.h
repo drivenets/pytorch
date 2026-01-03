@@ -71,7 +71,7 @@ class C10_HIP_API HIPStream {
   /// Construct a HIPStream from a Stream with no error checking.
   /// This constructor uses the "named" constructor idiom, and can
   /// be invoked as: HIPStream(HIPStream::UNCHECKED, stream)
-  explicit HIPStream(Unchecked, Stream stream) : stream_(stream) {}
+  explicit HIPStream(Unchecked /*unused*/, Stream stream) : stream_(stream) {}
 
   bool operator==(const HIPStream& other) const noexcept {
     return unwrap() == other.unwrap();

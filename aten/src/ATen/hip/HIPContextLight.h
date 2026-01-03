@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <shared_mutex>
 
 #include <hip/hip_runtime_api.h>
 #include <hipsparse/hipsparse.h>
@@ -89,8 +90,13 @@ TORCH_HIP_CPP_API hipblasHandle_t getCurrentCUDABlasHandle();
 TORCH_HIP_CPP_API hipblasLtHandle_t getCurrentCUDABlasLtHandle();
 
 TORCH_HIP_CPP_API void clearCublasWorkspaces();
-TORCH_HIP_CPP_API std::map<std::tuple<void *, void *>, at::DataPtr>& cublas_handle_stream_to_workspace();
-TORCH_HIP_CPP_API std::map<std::tuple<void *, void *>, at::DataPtr>& cublaslt_handle_stream_to_workspace();
+struct WorkspaceMapWithMutex {
+  std::map<std::tuple<void*, void*>, at::DataPtr> map;
+  std::shared_mutex mutex;
+};
+
+TORCH_HIP_CPP_API WorkspaceMapWithMutex& cublas_handle_stream_to_workspace();
+TORCH_HIP_CPP_API WorkspaceMapWithMutex& cublaslt_handle_stream_to_workspace();
 TORCH_HIP_CPP_API size_t getChosenWorkspaceSize();
 TORCH_HIP_CPP_API size_t getCUDABlasLtWorkspaceSize();
 TORCH_HIP_CPP_API void* getCUDABlasLtWorkspace();

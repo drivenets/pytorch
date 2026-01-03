@@ -293,7 +293,7 @@ std::shared_ptr<NCCLComm> NCCLComm::shrink(
   LOG(INFO) << "Rank " << source->rank_ << ": shrinking comm " << source->repr()
             << " excluding " << ranks_to_exclude.size() << " ranks";
 
-  at::cuda::OptionalCUDAGuard gpuGuard(source->deviceIndex_);
+  at::hip::OptionalHIPGuardMasqueradingAsCUDA gpuGuard(source->deviceIndex_);
   auto comm = std::make_shared<NCCLComm>();
 
   // This call will block until the source communicator is initialized

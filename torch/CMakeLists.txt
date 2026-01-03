@@ -157,7 +157,12 @@ if(USE_CUDA)
 endif()
 
 if(USE_ROCM)
+    # Add hipified CUDA Python sources for ROCm
     append_filelist("libtorch_python_cuda_core_sources" TORCH_PYTHON_SRCS)
+    # Add hipified AOTI model container runner for ROCm
+    list(APPEND TORCH_PYTHON_SRCS
+      ${TORCH_SRC_DIR}/csrc/inductor/aoti_runner/model_container_runner_cuda.cpp
+    )
     list(APPEND TORCH_PYTHON_SRCS ${GENERATED_THNN_CXX_CUDA})
 
     list(APPEND TORCH_PYTHON_COMPILE_DEFINITIONS

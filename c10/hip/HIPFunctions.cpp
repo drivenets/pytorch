@@ -243,7 +243,8 @@ hipError_t GetDevice(DeviceIndex* device) {
 }
 
 hipError_t SetDevice(DeviceIndex device, const bool force) {
-  TORCH_CHECK(device >= 0, "device id must be non-negative!", device);
+  TORCH_CHECK(
+      device >= 0, "device id must be non-negative!", static_cast<int>(device));
   targetDeviceIndex = -1;
   if (force) {
     return hipSetDevice(device);
@@ -324,7 +325,8 @@ hipError_t GetDevice(DeviceIndex* device) {
 }
 
 hipError_t SetDevice(DeviceIndex device, const bool force) {
-  TORCH_CHECK(device >= 0, "device id must be non-negative!", device);
+  TORCH_CHECK(
+      device >= 0, "device id must be non-negative!", static_cast<int>(device));
   if (force) {
     return hipSetDevice(device);
   }

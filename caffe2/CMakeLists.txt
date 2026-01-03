@@ -552,8 +552,13 @@ if(NOT INTERN_BUILD_MOBILE AND NOT BUILD_LITE_INTERPRETER)
   endif()
 endif()
 
-if(USE_CUDA OR USE_ROCM)
+if(USE_CUDA)
   append_filelist("libtorch_cuda_core_sources" Caffe2_GPU_HIP_JIT_FUSERS_SRCS)
+endif()
+
+if(USE_ROCM)
+  # Add hipified CUDA core sources for ROCm builds
+  append_filelist("libtorch_cuda_core_sources" Caffe2_HIP_SRCS)
 endif()
 
 # NativeRT is disabled

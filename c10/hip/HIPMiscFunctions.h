@@ -10,7 +10,7 @@
 #include <string>
 
 namespace c10::hip {
-C10_HIP_API std::string get_hip_error_help(hipError_t) noexcept;
+C10_HIP_API std::string get_hip_error_help(hipError_t /*error*/) noexcept;
 C10_HIP_API const char* get_hip_check_suffix() noexcept;
 C10_HIP_API std::mutex* getFreeMutex();
 } // namespace c10::hip

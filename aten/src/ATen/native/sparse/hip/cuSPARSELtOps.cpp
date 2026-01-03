@@ -395,22 +395,22 @@ std::tuple<at::Tensor, int64_t, int64_t, int64_t, int64_t> _cslt_sparse_mm_impl(
       &alg_id,
       sizeof(alg_id)));
 
-  cusparseLtSplitKMode_t splitKMode;
+  hipsparseLtSplitKMode_t splitKMode;
   int max_alg_id;
   if (split_k != 1) {
     TORCH_CUDASPARSE_CHECK(hipsparseLtMatmulAlgSetAttribute(
         &handle,
         &alg_sel,
-        CUSPARSELT_MATMUL_SPLIT_K,
+        HIPSPARSELT_MATMUL_SPLIT_K,
         &split_k,
         sizeof(split_k)));
 
     if (split_k_mode > 0) {
-      splitKMode = static_cast<cusparseLtSplitKMode_t>(split_k_mode);
+      splitKMode = static_cast<hipsparseLtSplitKMode_t>(split_k_mode);
       TORCH_CUDASPARSE_CHECK(hipsparseLtMatmulAlgSetAttribute(
           &handle,
           &alg_sel,
-          CUSPARSELT_MATMUL_SPLIT_K_MODE,
+          HIPSPARSELT_MATMUL_SPLIT_K_MODE,
           &splitKMode,
           sizeof(splitKMode)));
     }
@@ -472,21 +472,21 @@ std::tuple<at::Tensor, int64_t, int64_t, int64_t, int64_t> _cslt_sparse_mm_impl(
     TORCH_CUDASPARSE_CHECK(hipsparseLtMatmulAlgGetAttribute(
         &handle,
         &alg_sel,
-        CUSPARSELT_MATMUL_SPLIT_K,
+        HIPSPARSELT_MATMUL_SPLIT_K,
         &split_k,
         sizeof(split_k)));
 
     TORCH_CUDASPARSE_CHECK(hipsparseLtMatmulAlgGetAttribute(
         &handle,
         &alg_sel,
-        CUSPARSELT_MATMUL_SPLIT_K_MODE,
+        HIPSPARSELT_MATMUL_SPLIT_K_MODE,
         &splitKMode,
         sizeof(splitKMode)));
 
     TORCH_CUDASPARSE_CHECK(hipsparseLtMatmulAlgGetAttribute(
         &handle,
         &alg_sel,
-        CUSPARSELT_MATMUL_ALG_CONFIG_MAX_ID,
+        HIPSPARSELT_MATMUL_ALG_CONFIG_MAX_ID,
         &max_alg_id,
         sizeof(max_alg_id)));
 

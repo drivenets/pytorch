@@ -3,7 +3,6 @@
 #include <ATen/hip/impl/HIPCachingAllocatorMasqueradingAsCUDA.h>
 #include <c10/util/CallOnce.h>
 
-#include <ATen/hip/HIPConfig.h>
 #include <deque>
 #include <vector>
 

@@ -21,6 +21,22 @@
     }                                                                      \
   } while (0)
 
+#define C10_HIP_DRIVER_CHECK_GOTO(EXPR, NEXT)                             \
+  do {                                                                     \
+    hipError_t __err = EXPR;                                                 \
+    if (__err != hipSuccess) {                                           \
+      const char* err_str;                                                 \
+      hipError_t get_error_str_err [[maybe_unused]] =                        \
+          c10::hip::DriverAPI::get()->hipDrvGetErrorString_(__err, &err_str); \
+      if (get_error_str_err != hipSuccess) {                             \
+        TORCH_WARN("HIP driver error: unknown error");                    \
+      } else {                                                             \
+        TORCH_WARN("HIP driver error: ", err_str);                        \
+      }                                                                    \
+      goto NEXT;                                                           \
+    }                                                                      \
+  } while (0)
+
 // The integer in the second column specifies the requested HIP Driver API
 // version. The dynamic loader will accept a driver with a newer version, but it
 // ensures that the requested symbol exists in *at least* the specified version
@@ -52,6 +68,17 @@
 
 #if defined(TORCH_HIP_VERSION) && (TORCH_HIP_VERSION >= 12030)
 #define C10_LIBHIP_DRIVER_API_OPTIONAL(_) \
+  _(cuCtxFromGreenCtx, 12080)              \
+  _(hipCtxGetCurrent, 12080)                \
+  _(cuCtxPopCurrent, 12080)                \
+  _(cuCtxPushCurrent, 12080)               \
+  _(hipCtxSetCurrent, 12080)                \
+  _(cuGreenCtxCreate, 12080)               \
+  _(cuGreenCtxDestroy, 12080)              \
+  _(cuDevSmResourceSplitByCount, 12080)    \
+  _(hipDeviceGet, 12080)                    \
+  _(hipDeviceGetDevResource, 12080)         \
+  _(cuDevResourceGenerateDesc, 12080)      \
   _(cuMulticastAddDevice, 12030)           \
   _(cuMulticastBindMem, 12030)             \
   _(cuMulticastCreate, 12030)              \

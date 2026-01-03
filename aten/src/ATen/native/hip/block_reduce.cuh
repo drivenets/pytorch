@@ -2,8 +2,6 @@
 #include "hip/hip_runtime.h"
 #pragma once
 
-#include <thrust/tuple.h>
-
 #include <ATen/native/SharedReduceOps.h>
 #include <ATen/hip/DeviceUtils.cuh>
 

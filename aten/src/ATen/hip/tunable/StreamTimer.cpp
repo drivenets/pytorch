@@ -8,12 +8,10 @@
 // Adapting TunableOp into PyTorch
 // Copyright (c) Advanced Micro Devices, Inc.
 //
-#include <hip/hip_runtime.h>
 
 #include <ATen/hip/Exceptions.h>
 #include <ATen/hip/tunable/StreamTimer.h>
 #include <ATen/hip/impl/HIPStreamMasqueradingAsCUDA.h>
-#include <cmath>
 
 namespace at::cuda::tunable {
 

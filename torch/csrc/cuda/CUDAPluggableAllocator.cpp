@@ -165,7 +165,7 @@ void CUDAPluggableAllocator::setMemoryFraction(
   }
 }
 
-std::vector<c10::cuda::CUDACachingAllocator::StreamSegmentSize>
+std::vector<c10::hip::HIPCachingAllocator::StreamSegmentSize>
 CUDAPluggableAllocator::getExpandableSegmentSizes(c10::DeviceIndex device) {
   TORCH_CHECK(
       false,

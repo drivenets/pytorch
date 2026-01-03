@@ -1,15 +1,13 @@
 #include <torch/csrc/distributed/c10d/cuda/utils.hpp>
-#include <torch/csrc/distributed/c10d/GroupRegistry.hpp>
 #include <torch/csrc/distributed/c10d/symm_mem/CUDASymmetricMemory-inl.h>
 #include <torch/csrc/distributed/c10d/symm_mem/CUDASymmetricMemoryUtils.hpp>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
 #include <torch/csrc/distributed/c10d/symm_mem/nvshmem_extension.cuh>
-#include <torch/csrc/distributed/c10d/symm_mem/nvshmem_team_manager.hpp>
 
 #include <ATen/ceil_div.h>
-#include <ATen/cuda/CUDAContext.h>
-#include <c10/cuda/CUDACachingAllocator.h>
-#include <c10/cuda/CUDAGuard.h>
+#include <ATen/hip/HIPContext.h>
+#include <ATen/hip/impl/HIPCachingAllocatorMasqueradingAsCUDA.h>
+#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>
 #include <c10/util/error.h>
 
 // Starting from NVSHMEM 3.3.9, nvshmem_host.h exists so that we can cleanly
@@ -35,26 +33,15 @@ struct NVSHMEMAllocation {
   NVSHMEMAllocation(void* ptr, size_t buffer_size, int device_idx)
       : ptr(ptr), buffer_size(buffer_size), device_idx(device_idx) {}
 
-  // Delete copy and move operations to prevent double-free
-  NVSHMEMAllocation(const NVSHMEMAllocation&) = delete;
-  NVSHMEMAllocation& operator=(const NVSHMEMAllocation&) = delete;
-  NVSHMEMAllocation(NVSHMEMAllocation&&) = delete;
-  NVSHMEMAllocation& operator=(NVSHMEMAllocation&&) = delete;
-
   ~NVSHMEMAllocation() {
     // Avoid calling CUDA functions after driver shutting down
     if (is_finalizing()) {
       return;
     }
-    c10::cuda::CUDAGuard guard(device_idx);
+    c10::hip::HIPGuardMasqueradingAsCUDA guard(device_idx);
     nvshmem_free(ptr); // nvshmem_free has no return value
   }
 };
-
-// A map from group name to rank-to-global rank mapping
-static std::unordered_map<std::string, std::vector<int>> rank_to_global_rank_map{};
-// A map from group name to rank-to-global rank device array
-static std::unordered_map<std::string, int*> rank_to_global_rank_dev_map{};
 
 // A class to hold the base pointers and signal pad pointers for a group of
 // peers. One `NVSHMEMPeerAllocInfo` object can be shared by multiple
@@ -69,45 +56,32 @@ class NVSHMEMPeerAllocInfo : public c10::intrusive_ptr_target {
       : base_ptr_(allocation->ptr), buffer_size_(allocation->buffer_size) {
     // For logging only
     static int exchanged_n_times = 0;
-    c10::cuda::CUDAGuard guard(allocation->device_idx);
+    c10::hip::HIPGuardMasqueradingAsCUDA guard(allocation->device_idx);
 
-    auto group = resolve_process_group(group_name);
-    rank_ = group->getRank();
-    world_size_ = group->getSize();
-    auto store = group->getStore();
-
+    auto global_rank = get_group_info("0").rank;
+    GroupInfo& group_info = get_group_info(group_name);
+    auto store = group_info.store;
+    rank_ = group_info.rank;
+    world_size_ = group_info.world_size;
     // Exchange rank to global rank mapping for this group.
     // If it is already available, skip the exchange.
-    auto it = rank_to_global_rank_map.find(group_name);
-    if (it == rank_to_global_rank_map.end()) {
-      auto global_group = resolve_process_group("0");
-      auto global_rank = global_group->getRank();
-      auto rank_to_global_rank =
+    if (group_info.rank_to_global_rank.empty()) {
+      group_info.rank_to_global_rank =
           storeExchange.all_gather(store, rank_, world_size_, global_rank);
       exchanged_n_times++;
       if (rank_ == 0) {
         LOG(INFO) << "[rank " << rank_ << ']'
-                  << " rank_to_global_rank: " << rank_to_global_rank
+                  << " rank_to_global_rank: " << group_info.rank_to_global_rank
                   << ", group_name: " << group_name
                   << ", exchanged_n_times: " << exchanged_n_times;
       }
-      it = rank_to_global_rank_map.emplace_hint(it, group_name, rank_to_global_rank);
-
-      // Emplace a device array of rank to global rank mapping
-      auto rank_to_global_rank_dev = reinterpret_cast<int*>(
-          c10::cuda::CUDACachingAllocator::raw_alloc(sizeof(int) * world_size_));
-      AT_CUDA_CHECK(cudaMemcpy(
-          rank_to_global_rank_dev,
-          rank_to_global_rank.data(),
-          sizeof(int) * world_size_,
-          cudaMemcpyHostToDevice));
-      rank_to_global_rank_dev_map[group_name] = rank_to_global_rank_dev;
     }
-    auto& rank_to_global_rank = it->second;
+    TORCH_INTERNAL_ASSERT(!group_info.rank_to_global_rank.empty());
+    rank_to_global_rank_ = group_info.rank_to_global_rank;
 
     world_within_cuda_p2p_ = true;
     for (int r = 0; r < world_size_; ++r) {
-      auto peer_ptr = nvshmem_ptr(base_ptr_, rank_to_global_rank[r]);
+      auto peer_ptr = nvshmem_ptr(base_ptr_, rank_to_global_rank_[r]);
       buffers_.push_back(peer_ptr);
       // If a peer is over network, `nvshmem_ptr` returns null
       if (peer_ptr == nullptr) {
@@ -119,33 +93,34 @@ class NVSHMEMPeerAllocInfo : public c10::intrusive_ptr_target {
     const size_t signal_pad_size = get_signal_pad_size();
     void* signal_pad_ptr = nvshmem_malloc(signal_pad_size);
     TORCH_CHECK(signal_pad_ptr != nullptr, "nvshmem_malloc failed");
-    AT_CUDA_CHECK(cudaMemset(signal_pad_ptr, 0, signal_pad_size));
+    AT_CUDA_CHECK(hipMemset(signal_pad_ptr, 0, signal_pad_size));
 
     for (int r = 0; r < world_size_; ++r) {
       signal_pads_.push_back(
-          nvshmem_ptr(signal_pad_ptr, rank_to_global_rank[r]));
+          nvshmem_ptr(signal_pad_ptr, rank_to_global_rank_[r]));
     }
 
     const size_t arr_size = sizeof(void*) * world_size_;
     buffers_dev_ = reinterpret_cast<void**>(
-        c10::cuda::CUDACachingAllocator::raw_alloc(arr_size));
+        c10::hip::HIPCachingAllocatorMasqueradingAsCUDA::raw_alloc(arr_size));
     signal_pads_dev_ = reinterpret_cast<void**>(
-        c10::cuda::CUDACachingAllocator::raw_alloc(arr_size));
+        c10::hip::HIPCachingAllocatorMasqueradingAsCUDA::raw_alloc(arr_size));
 
-    AT_CUDA_CHECK(cudaMemcpy(
-        buffers_dev_, buffers_.data(), arr_size, cudaMemcpyHostToDevice));
-    AT_CUDA_CHECK(cudaMemcpy(
+    AT_CUDA_CHECK(hipMemcpy(
+        buffers_dev_, buffers_.data(), arr_size, hipMemcpyHostToDevice));
+    AT_CUDA_CHECK(hipMemcpy(
         signal_pads_dev_,
         signal_pads_.data(),
         arr_size,
-        cudaMemcpyHostToDevice));
+        hipMemcpyHostToDevice));
 
-    // Initialize multicast address
-    // On unsupported platforms, this API returns a nullptr.
-    auto device = c10::Device(c10::DeviceType::CUDA, allocation->device_idx);
-    auto& team_manager = c10d::nvshmem_extension::TeamManager::get(device);
-    auto team = team_manager.get_team(group_name, rank_to_global_rank);
-    mc_addr_ = nvshmemx_mc_ptr(team, base_ptr_);
+    rank_to_global_rank_dev_ = reinterpret_cast<int*>(
+        c10::hip::HIPCachingAllocatorMasqueradingAsCUDA::raw_alloc(sizeof(int) * world_size_));
+    AT_CUDA_CHECK(hipMemcpy(
+        rank_to_global_rank_dev_,
+        rank_to_global_rank_.data(),
+        sizeof(int) * world_size_,
+        hipMemcpyHostToDevice));
   }
 
  private:
@@ -157,10 +132,10 @@ class NVSHMEMPeerAllocInfo : public c10::intrusive_ptr_target {
   std::vector<void*> signal_pads_;
   void** buffers_dev_;
   void** signal_pads_dev_;
+  std::vector<int> rank_to_global_rank_;
+  int* rank_to_global_rank_dev_;
   // Whether the world is within CUDA P2P only, not network
   bool world_within_cuda_p2p_;
-  // Multicast address
-  void* mc_addr_{nullptr};
 
   friend class NVSHMEMSymmetricMemory;
 };
@@ -216,14 +191,13 @@ class NVSHMEMSymmetricMemory : public SymmetricMemory {
   }
 
   bool has_multicast_support() override {
-    return pai_->mc_addr_ != nullptr;
+    // TODO
+    return false;
   }
 
   void* get_multicast_ptr() override {
-    if (!has_multicast_support()) {
-      return nullptr;
-    }
-    return static_cast<char*>(pai_->mc_addr_) + offset_;
+    // TODO
+    return nullptr;
   }
 
   size_t get_offset() override {
@@ -255,19 +229,11 @@ class NVSHMEMSymmetricMemory : public SymmetricMemory {
   }
 
   const std::vector<int>& get_rank_to_global_rank() override {
-    auto it = rank_to_global_rank_map.find(group_name_);
-    if (it == rank_to_global_rank_map.end()) {
-      TORCH_CHECK(false, "Group name not found in rank_to_global_rank_map");
-    }
-    return it->second;
+    return pai_->rank_to_global_rank_;
   };
 
   int* get_rank_to_global_rank_dev() override {
-    auto it = rank_to_global_rank_dev_map.find(group_name_);
-    if (it == rank_to_global_rank_dev_map.end()) {
-      TORCH_CHECK(false, "Group name not found in rank_to_global_rank_dev_map");
-    }
-    return it->second;
+    return pai_->rank_to_global_rank_dev_;
   };
 
   bool world_within_direct_access() override {
@@ -289,7 +255,7 @@ static void maybe_initialize_env_vars() {
   auto nccl_ib_gid_index = c10::utils::get_env("NCCL_IB_GID_INDEX");
   auto nvshmem_socket_if_name =
       c10::utils::get_env("NVSHMEM_BOOTSTRAP_UID_SOCK_IFNAME");
-  auto nvshmem_hca_list = c10::utils::get_env("NVSHMEM_HCA_LIST");
+  auto nvshmem_hca_list = c10::utils::get_env("NCCL_IB_HCA");
   auto nvshmem_ib_gid_index = c10::utils::get_env("NVSHMEM_IB_GID_INDEX");
 
   if (!nvshmem_socket_if_name.has_value() && nccl_socket_if_name.has_value()) {
@@ -315,10 +281,10 @@ static void initialize_nvshmem_with_store(
     return;
   }
 
-  c10::cuda::CUDAGuard guard(device_idx);
+  c10::hip::HIPGuardMasqueradingAsCUDA guard(device_idx);
   maybe_initialize_env_vars();
   // Make sure the CUDA runtime is initialized.
-  cudaFree(nullptr);
+  hipFree(nullptr);
 
   nvshmemx_uniqueid_t unique_id;
   NVSHMEM_CHECK(
@@ -354,12 +320,14 @@ class NVSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
         group_name == std::nullopt,
         "NVSHMEMSymmetricMemoryAllocator::alloc "
         "must not be called with a group_name");
-    c10::cuda::CUDAGuard guard(device_idx);
+    c10::hip::HIPGuardMasqueradingAsCUDA guard(device_idx);
 
-    // NVSHMEM needs to be initialized with the global group
-    auto group = resolve_process_group("0");
-    initialize_nvshmem_with_store(group->getStore(), group->getRank(), group->getSize(), device_idx);
+    auto group_info = get_group_info("0");
+    auto store = group_info.store;
+    int rank = group_info.rank;
+    int world_size = group_info.world_size;
 
+    initialize_nvshmem_with_store(store, rank, world_size, device_idx);
     auto ptr = nvshmem_malloc(size);
     // If size is 0 (which is legal allocation request) we shouldn't error out
     TORCH_CHECK(ptr != nullptr || size == 0, "nvshmem_malloc failed");
@@ -429,7 +397,7 @@ class NVSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
 
     // TODO: change the `ptr` below to `tensor.data_ptr()` when adding support
     // for user slice/view operations. For MemPool support,
-    // `tensor.storage().data_ptr()` is fine (today's `ptr`).
+    // `tensor.storate().data_ptr()` is fine (today's `ptr`).
 
     // If the tensor's ptr happen to be the same as allocation ptr
     if (ptr == allocation->ptr) {
@@ -443,8 +411,9 @@ class NVSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
   };
 
   bool has_multicast_support(int device_idx) override {
-    return device_has_multicast_support(device_idx);
-  }
+    // TODO
+    return false;
+  };
 
   c10::DeviceType supported_device_type() override {
     return c10::DeviceType::CUDA;

@@ -3,7 +3,6 @@
 
 #include <c10/hip/HIPDeviceAssertionHost.h>
 #include <c10/util/Exception.h>
-#include <hip/hip_runtime.h>
 
 #include <string>
 
