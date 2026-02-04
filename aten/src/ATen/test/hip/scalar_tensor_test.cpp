@@ -19,7 +19,7 @@ using namespace at;
       fn;                                                      \
       _passed = true;                                          \
       els;                                                     \
-    } catch (std::exception & e) {                             \
+    } catch (std::exception&) {                                \
       ASSERT_FALSE(_passed);                                   \
       catc;                                                    \
     }                                                          \

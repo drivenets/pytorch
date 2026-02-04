@@ -1,5 +1,6 @@
-#include <c10/cuda/CUDAGuard.h>
-#include <ATen/native/cuda/MemoryAccess.cuh>
+#include "hip/hip_runtime.h"
+#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>
+#include <ATen/native/hip/MemoryAccess.cuh>
 #include <torch/csrc/distributed/c10d/symm_mem/nccl_dev_cap.hpp>
 #include <torch/csrc/distributed/c10d/symm_mem/nccl_extension.cuh>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
@@ -166,16 +167,16 @@ void nccl_put(at::Tensor& tensor, const int64_t peer) {
   auto symm_mem = c10d::symmetric_memory::rendezvous(tensor, "0");
   int threads = THREADS_PER_BLOCK;
   int blocks  = (tensor.numel() + threads - 1) / threads;
-  c10::cuda::CUDAGuard guard(tensor.device());
+  c10::hip::HIPGuardMasqueradingAsCUDA guard(tensor.device());
   size_t nbytes = tensor.numel() * c10::elementSize(tensor.scalar_type());
 
-  lsa_put_kernel<<<blocks, threads, 0, at::cuda::getCurrentCUDAStream()>>>(
+  lsa_put_kernel<<<blocks, threads, 0, at::hip::getCurrentHIPStreamMasqueradingAsCUDA()>>>(
     symm_mem->get_buffer_ptrs_dev(),
     peer,
     0,
     tensor.data_ptr(),
     nbytes);
-  C10_CUDA_KERNEL_LAUNCH_CHECK();
+  C10_HIP_KERNEL_LAUNCH_CHECK();
 #else
   TORCH_CHECK(false, "NCCL symmetric memory is not supported. Requires NCCL >= 2.28.9");
 #endif
@@ -183,8 +184,8 @@ void nccl_put(at::Tensor& tensor, const int64_t peer) {
 
 void nccl_wait_for_signal(at::Tensor& sigpad, int64_t signal) {
 #ifdef NCCL_HAS_SYMMEM_SUPPORT
-  c10::cuda::CUDAGuard guard(sigpad.device());
-  auto stream = at::cuda::getCurrentCUDAStream();
+  c10::hip::HIPGuardMasqueradingAsCUDA guard(sigpad.device());
+  auto stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA();
   auto symm_mem = c10d::symmetric_memory::rendezvous(sigpad, "0");
 
   // Always use device-side kernel because this function waits for a SPECIFIC signal value.
@@ -195,7 +196,7 @@ void nccl_wait_for_signal(at::Tensor& sigpad, int64_t signal) {
     symm_mem->get_signal_pad_ptrs_dev(),
     cur_rank,
     signal);
-  C10_CUDA_KERNEL_LAUNCH_CHECK();
+  C10_HIP_KERNEL_LAUNCH_CHECK();
 #else
   TORCH_CHECK(false, "NCCL symmetric memory is not supported. Requires NCCL >= 2.28.9");
 #endif
@@ -208,8 +209,8 @@ void nccl_put_with_signal(at::Tensor& tensor, int64_t signal, int64_t peer) {
       "put op currently supports contiguous tensors only");
   // TODO: rendezvous should remember the group name
   auto symm_mem = c10d::symmetric_memory::rendezvous(tensor, "0");
-  c10::cuda::CUDAGuard guard(tensor.device());
-  auto stream = at::cuda::getCurrentCUDAStream();
+  c10::hip::HIPGuardMasqueradingAsCUDA guard(tensor.device());
+  auto stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA();
 
   // Always use device-side kernel because this function writes a SPECIFIC signal value.
   // ncclPutSignal expects a channel index (0-7) for the signal parameter, not a signal value,
@@ -233,7 +234,7 @@ void nccl_put_with_signal(at::Tensor& tensor, int64_t signal, int64_t peer) {
     nbytes,
     blocks_done_dev,
     signal);
-  C10_CUDA_KERNEL_LAUNCH_CHECK();
+  C10_HIP_KERNEL_LAUNCH_CHECK();
 #else
   TORCH_CHECK(false, "NCCL symmetric memory is not supported. Requires NCCL >= 2.28.9");
 #endif
@@ -264,18 +265,18 @@ void nccl_get(at::Tensor& tensor, const int64_t peer) {
       "get op currently supports contiguous tensors only");
   // TODO: rendezvous should remember the group name
   auto symm_mem = c10d::symmetric_memory::rendezvous(tensor, "0");
-  c10::cuda::CUDAGuard guard(tensor.device());
+  c10::hip::HIPGuardMasqueradingAsCUDA guard(tensor.device());
   int threads = THREADS_PER_BLOCK;
   int blocks  = (tensor.numel() + threads - 1) / threads;
   size_t nbytes = tensor.numel() * c10::elementSize(tensor.scalar_type());
 
-  lsa_get_kernel<<<blocks, threads, 0, at::cuda::getCurrentCUDAStream()>>>(
+  lsa_get_kernel<<<blocks, threads, 0, at::hip::getCurrentHIPStreamMasqueradingAsCUDA()>>>(
     symm_mem->get_buffer_ptrs_dev(),
     peer,
     0,
     tensor.data_ptr(),
     nbytes);
-  C10_CUDA_KERNEL_LAUNCH_CHECK();
+  C10_HIP_KERNEL_LAUNCH_CHECK();
 #else
   TORCH_CHECK(false, "NCCL symmetric memory is not supported. Requires NCCL >= 2.28.9");
 #endif

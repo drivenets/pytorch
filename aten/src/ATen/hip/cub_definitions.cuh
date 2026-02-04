@@ -29,12 +29,14 @@
 #define CUB_V3_PLUS() false
 #endif
 
-// hipCUB supports scan_by_key
+// ROCm/HIP always supports scan by key through hipcub
 #if defined(USE_ROCM)
 #define CUB_SUPPORTS_SCAN_BY_KEY() true
-#elif CUB_VERSION >= 101201
-// CUB added scan_by_key in 1.12.1
+#else
+// For CUDA, check CUB version - scan_by_key was added in CUB 1.15
+#if CUB_VERSION >= 101500
 #define CUB_SUPPORTS_SCAN_BY_KEY() true
 #else
 #define CUB_SUPPORTS_SCAN_BY_KEY() false
+#endif
 #endif

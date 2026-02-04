@@ -66,10 +66,10 @@ using cusparseDnVecDescr = std::remove_pointer_t<hipsparseDnVecDescr_t>;
 using cusparseSpMatDescr = std::remove_pointer_t<hipsparseSpMatDescr_t>;
 using cusparseSpMatDescr = std::remove_pointer_t<hipsparseSpMatDescr_t>;
 using cusparseSpGEMMDescr = std::remove_pointer_t<hipsparseSpGEMMDescr_t>;
-#if AT_USE_HIPSPARSE_TRIANGULAR_SOLVE()
+using cusparseSpSVDescr = std::remove_pointer_t<hipsparseSpSVDescr_t>;
+using cusparseSpSMDescr = std::remove_pointer_t<hipsparseSpSMDescr_t>;
 using bsrsv2Info = std::remove_pointer_t<bsrsv2Info_t>;
 using bsrsm2Info = std::remove_pointer_t<bsrsm2Info_t>;
-#endif
 #endif
 
 // NOTE: This is only needed for CUDA 11 and earlier, since CUDA 12 introduced
@@ -98,7 +98,6 @@ class TORCH_HIP_CPP_API CuSparseMatDescriptor
   }
 };
 
-#if AT_USE_HIPSPARSE_TRIANGULAR_SOLVE()
 
 class TORCH_HIP_CPP_API CuSparseBsrsv2Info
     : public CuSparseDescriptor<bsrsv2Info, &hipsparseDestroyBsrsv2Info> {
@@ -120,7 +119,6 @@ class TORCH_HIP_CPP_API CuSparseBsrsm2Info
   }
 };
 
-#endif // AT_USE_HIPSPARSE_TRIANGULAR_SOLVE
 
 hipsparseIndexType_t getCuSparseIndexType(const c10::ScalarType& scalar_type);
 
@@ -197,9 +195,9 @@ class TORCH_HIP_CPP_API CuSparseSpMatCsrDescriptor
   void set_mat_fill_mode(bool upper) {
     hipsparseFillMode_t fill_mode =
         upper ? HIPSPARSE_FILL_MODE_UPPER : HIPSPARSE_FILL_MODE_LOWER;
-    TORCH_CUDASPARSE_CHECK(cusparseSpMatSetAttribute(
+    TORCH_CUDASPARSE_CHECK(hipsparseSpMatSetAttribute(
         this->descriptor(),
-        CUSPARSE_SPMAT_FILL_MODE,
+        HIPSPARSE_SPMAT_FILL_MODE,
         &fill_mode,
         sizeof(fill_mode)));
   }
@@ -207,9 +205,9 @@ class TORCH_HIP_CPP_API CuSparseSpMatCsrDescriptor
   void set_mat_diag_type(bool unit) {
     hipsparseDiagType_t diag_type =
         unit ? HIPSPARSE_DIAG_TYPE_UNIT : HIPSPARSE_DIAG_TYPE_NON_UNIT;
-    TORCH_CUDASPARSE_CHECK(cusparseSpMatSetAttribute(
+    TORCH_CUDASPARSE_CHECK(hipsparseSpMatSetAttribute(
         this->descriptor(),
-        CUSPARSE_SPMAT_DIAG_TYPE,
+        HIPSPARSE_SPMAT_DIAG_TYPE,
         &diag_type,
         sizeof(diag_type)));
   }
@@ -218,11 +216,11 @@ class TORCH_HIP_CPP_API CuSparseSpMatCsrDescriptor
 
 #if AT_USE_CUSPARSE_GENERIC_SPSV()
 class TORCH_HIP_CPP_API CuSparseSpSVDescriptor
-    : public CuSparseDescriptor<cusparseSpSVDescr, &cusparseSpSV_destroyDescr> {
+    : public CuSparseDescriptor<cusparseSpSVDescr, &hipsparseSpSV_destroyDescr> {
  public:
   CuSparseSpSVDescriptor() {
-    cusparseSpSVDescr_t raw_descriptor = nullptr;
-    TORCH_CUDASPARSE_CHECK(cusparseSpSV_createDescr(&raw_descriptor));
+    hipsparseSpSVDescr_t raw_descriptor = nullptr;
+    TORCH_CUDASPARSE_CHECK(hipsparseSpSV_createDescr(&raw_descriptor));
     descriptor_.reset(raw_descriptor);
   }
 };
@@ -230,11 +228,11 @@ class TORCH_HIP_CPP_API CuSparseSpSVDescriptor
 
 #if AT_USE_CUSPARSE_GENERIC_SPSM()
 class TORCH_HIP_CPP_API CuSparseSpSMDescriptor
-    : public CuSparseDescriptor<cusparseSpSMDescr, &cusparseSpSM_destroyDescr> {
+    : public CuSparseDescriptor<cusparseSpSMDescr, &hipsparseSpSM_destroyDescr> {
  public:
   CuSparseSpSMDescriptor() {
-    cusparseSpSMDescr_t raw_descriptor = nullptr;
-    TORCH_CUDASPARSE_CHECK(cusparseSpSM_createDescr(&raw_descriptor));
+    hipsparseSpSMDescr_t raw_descriptor = nullptr;
+    TORCH_CUDASPARSE_CHECK(hipsparseSpSM_createDescr(&raw_descriptor));
     descriptor_.reset(raw_descriptor);
   }
 };

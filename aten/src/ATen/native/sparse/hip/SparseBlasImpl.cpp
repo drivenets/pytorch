@@ -101,13 +101,6 @@ void block_sparse_triangular_solve_vec(
     bool upper,
     bool transpose,
     bool unitriangular) {
-#if !AT_USE_HIPSPARSE_TRIANGULAR_SOLVE()
-  TORCH_CHECK(
-      false,
-      "Calling triangular solver with block sparse GPU tensors requires compiling ",
-      "PyTorch with ROCm 4.5.0+. ",
-      "Please use PyTorch built with newer ROCm version.");
-#else
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(A.layout() == kSparseBsr);
   // values is expected to be a blocks of sparse matrix
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(A.values().dim() == 3);
@@ -218,7 +211,6 @@ void block_sparse_triangular_solve_vec(
   if (!X.is_same(*X_)) {
     X.copy_(*X_);
   }
-#endif
 }
 
 void block_sparse_triangular_solve_mat(
@@ -228,13 +220,6 @@ void block_sparse_triangular_solve_mat(
     bool upper,
     bool transpose,
     bool unitriangular) {
-#if !AT_USE_HIPSPARSE_TRIANGULAR_SOLVE()
-  TORCH_CHECK(
-      false,
-      "Calling triangular solver with block sparse GPU tensors requires compiling ",
-      "PyTorch with ROCm 4.5.0+. ",
-      "Please use PyTorch built with newer ROCm version.");
-#else
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(A.layout() == kSparseBsr);
   // values is expected to be a blocks of sparse matrix
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(A.values().dim() == 3);
@@ -358,7 +343,6 @@ void block_sparse_triangular_solve_mat(
   if (!X.is_same(*X_)) {
     X.copy_(*X_);
   }
-#endif
 }
 
 void block_sparse_mv(
@@ -1206,9 +1190,7 @@ void triangular_solve_out_sparse_csr(
       block_sparse_triangular_solve_mat(A, B, X, upper, transpose, unitriangular); return;
     }
   }
-#ifdef USE_ROCM
-  TORCH_CHECK(false, "ROCm is not supported");
-#else
+
   c10::MaybeOwned<Tensor> X_ = prepare_dense_matrix_for_cusparse(X);
   // It should be possible to use mixed memory format
   // but there is a bug in CUDA 11.3.1 version:
@@ -1234,7 +1216,7 @@ void triangular_solve_out_sparse_csr(
           auto desc_spsv = at::cuda::sparse::CuSparseSpSVDescriptor();
           auto descB = at::cuda::sparse::CuSparseDnVecDescriptor(*B_);
           auto descX = at::cuda::sparse::CuSparseDnVecDescriptor(*X_);
-          TORCH_CUDASPARSE_CHECK(cusparseSpSV_bufferSize(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSV_bufferSize(
               handle,
               opA,
               &alpha,
@@ -1242,7 +1224,7 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSV_ALG_DEFAULT,
+              HIPSPARSE_SPSV_ALG_DEFAULT,
               desc_spsv.descriptor(),
               &buffer_size // output
               ));
@@ -1250,7 +1232,7 @@ void triangular_solve_out_sparse_csr(
           auto& allocator = *c10::hip::HIPCachingAllocatorMasqueradingAsCUDA::get();
           auto work_data = allocator.allocate(buffer_size);
 
-          TORCH_CUDASPARSE_CHECK(cusparseSpSV_analysis(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSV_analysis(
               handle,
               opA,
               &alpha,
@@ -1258,11 +1240,11 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSV_ALG_DEFAULT,
+              HIPSPARSE_SPSV_ALG_DEFAULT,
               desc_spsv.descriptor(),
               work_data.get()));
 
-          TORCH_CUDASPARSE_CHECK(cusparseSpSV_solve(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSV_solve(
               handle,
               opA,
               &alpha,
@@ -1270,10 +1252,16 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSV_ALG_DEFAULT,
+              HIPSPARSE_SPSV_ALG_DEFAULT,
               desc_spsv.descriptor()));
         });
   } else {
+    // this macro must exist outside the DISPATCH macro for windows builds
+#ifdef USE_ROCM
+#define ROCM_EXTRA_ARG ,nullptr
+#else
+#define ROCM_EXTRA_ARG
+#endif
     AT_DISPATCH_FLOATING_AND_COMPLEX_TYPES(
         X.scalar_type(), "triangular_solve_out_sparse_csr_cuda_impl", [&] {
           scalar_t alpha = 1;
@@ -1285,7 +1273,7 @@ void triangular_solve_out_sparse_csr(
           auto desc_spsm = at::cuda::sparse::CuSparseSpSMDescriptor();
           auto descB = at::cuda::sparse::CuSparseDnMatDescriptor(*B_);
           auto descX = at::cuda::sparse::CuSparseDnMatDescriptor(*X_);
-          TORCH_CUDASPARSE_CHECK(cusparseSpSM_bufferSize(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSM_bufferSize(
               handle,
               opA,
               opB,
@@ -1294,7 +1282,7 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSM_ALG_DEFAULT,
+              HIPSPARSE_SPSM_ALG_DEFAULT,
               desc_spsm.descriptor(),
               &buffer_size // output
               ));
@@ -1302,7 +1290,7 @@ void triangular_solve_out_sparse_csr(
           auto& allocator = *c10::hip::HIPCachingAllocatorMasqueradingAsCUDA::get();
           auto work_data = allocator.allocate(buffer_size);
 
-          TORCH_CUDASPARSE_CHECK(cusparseSpSM_analysis(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSM_analysis(
               handle,
               opA,
               opB,
@@ -1311,11 +1299,11 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSM_ALG_DEFAULT,
+              HIPSPARSE_SPSM_ALG_DEFAULT,
               desc_spsm.descriptor(),
               work_data.get()));
 
-          TORCH_CUDASPARSE_CHECK(cusparseSpSM_solve(
+          TORCH_CUDASPARSE_CHECK(hipsparseSpSM_solve(
               handle,
               opA,
               opB,
@@ -1324,14 +1312,15 @@ void triangular_solve_out_sparse_csr(
               descB.descriptor(),
               descX.descriptor(),
               compute_type,
-              CUSPARSE_SPSM_ALG_DEFAULT,
-              desc_spsm.descriptor()));
+              HIPSPARSE_SPSM_ALG_DEFAULT,
+              desc_spsm.descriptor()
+              ROCM_EXTRA_ARG
+            ));
         });
   }
   if (!X.is_same(*X_)) {
     X.copy_(*X_);
   }
-#endif
 }
 
 void sampled_addmm_out_sparse_csr(

@@ -68,7 +68,7 @@ namespace at::cuda {
   _(hipDeviceGet)                        \
 
 
-#if defined(TORCH_HIP_VERSION) && TORCH_HIP_VERSION >= 12000
+#if defined(TORCH_HIP_VERSION)
 #define AT_FORALL_NVRTC_EXTENDED(_)              \
   AT_FORALL_NVRTC_BASE(_)                        \
   _(cuTensorMapEncodeTiled)

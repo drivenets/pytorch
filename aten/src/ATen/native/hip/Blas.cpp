@@ -12,7 +12,6 @@
 #include <ATen/ExpandUtils.h>
 #include <ATen/OpMathType.h>
 #include <ATen/TensorUtils.h>
-#include <ATen/BlasBackend.h>
 #include <ATen/hip/HIPBlas.h>
 #include <ATen/hip/tunable/Tunable.h>
 #include <ATen/hip/tunable/TunableGemm.h>
@@ -1211,8 +1210,6 @@ std::pair<ScalingType, ScalingType> get_joint_scaling(
 }
 
 } // namespace
-
-
 Tensor _bmm_dtype_cuda(const Tensor& batch1, const Tensor& batch2, const at::ScalarType out_dtype) {
   IntArrayRef batch1_sizes = batch1.sizes();
   IntArrayRef batch2_sizes = batch2.sizes();

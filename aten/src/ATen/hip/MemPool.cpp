@@ -17,18 +17,19 @@ std::atomic<CaptureId_t> MemPool::uid_{1};
 std::atomic<CaptureId_t> MemPool::uuid_{1};
 
 MemPool::MemPool(
-    HIPCachingAllocator::HIPAllocator* allocator,
+    std::shared_ptr<HIPCachingAllocator::HIPAllocator> allocator,
     bool is_user_created,
     bool use_on_oom,
     bool no_split)
-    : allocator_(allocator), is_user_created_(is_user_created) {
+    : is_user_created_(is_user_created) {
   if (is_user_created_) {
     id_ = {0, uid_++};
   } else {
     id_ = {uuid_++, 0};
   }
   device_ = c10::hip::current_device();
-  HIPCachingAllocatorMasqueradingAsCUDA::createOrIncrefPool(device_, id_, allocator);
+  HIPCachingAllocatorMasqueradingAsCUDA::createOrIncrefPool(
+      device_, id_, std::move(allocator));
   if (use_on_oom) {
     HIPCachingAllocatorMasqueradingAsCUDA::setUseOnOOM(device_, id_, true);
   }
@@ -50,10 +51,6 @@ MemPool::~MemPool() {
 
 MempoolId_t MemPool::id() {
   return id_;
-}
-
-HIPCachingAllocator::HIPAllocator* MemPool::allocator() {
-  return allocator_;
 }
 
 int MemPool::use_count() {

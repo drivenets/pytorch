@@ -175,7 +175,7 @@ CUDA_STUB3(hipFuncGetAttribute, int*, hipFuncAttribute_t, hipFunction_t)
 CUDA_STUB3(hipPointerGetAttribute, void*, hipPointer_attribute, hipDeviceptr_t)
 
 
-#if defined(TORCH_HIP_VERSION) && TORCH_HIP_VERSION >= 12000
+#if defined(TORCH_HIP_VERSION)
 hipError_t CUDAAPI
 cuTensorMapEncodeTiled(
     CUtensorMap* tensorMap,

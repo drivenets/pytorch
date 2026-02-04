@@ -105,7 +105,8 @@ struct TORCH_HIP_CPP_API CUDAPluggableAllocator
   void resetAccumulatedStats(c10::DeviceIndex device) override;
   void resetPeakStats(c10::DeviceIndex device) override;
   c10::hip::HIPCachingAllocator::SnapshotInfo snapshot(
-      c10::hip::MempoolId_t mempool) override;
+      c10::hip::MempoolId_t mempool = {0, 0},
+      bool include_traces = true) override;
   void beginAllocateToPool(
       c10::DeviceIndex device,
       c10::hip::MempoolId_t mempool_id,
@@ -123,7 +124,8 @@ struct TORCH_HIP_CPP_API CUDAPluggableAllocator
       c10::hip::HIPCachingAllocator::CreateContextFn context_recorder,
       size_t alloc_trace_max_entries,
       c10::hip::HIPCachingAllocator::RecordContext when,
-      bool clearHistory) override;
+      bool clearHistory,
+      const std::vector<std::string>& skip_actions = {}) override;
   void attachOutOfMemoryObserver(
       c10::hip::HIPCachingAllocator::OutOfMemoryObserver observer) override;
   void attachAllocatorTraceTracker(

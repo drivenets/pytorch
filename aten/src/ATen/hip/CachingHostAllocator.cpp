@@ -105,6 +105,7 @@ struct CUDACachingHostAllocatorImpl
       allocWithCudaHostRegister(ptr, size);
     } else {
       // Use hipHostMalloc for allocating pinned memory (global lock in driver)
+      at::cuda::HIPStreamCaptureModeGuard g{hipStreamCaptureModeRelaxed};
       C10_HIP_CHECK(hipHostMalloc(ptr, size, hipHostMallocDefault));
     }
 
@@ -278,8 +279,29 @@ struct CUDACachingHostAllocatorImpl
     }
 
     // Register the mapped pages using hipHostRegister
+    at::cuda::HIPStreamCaptureModeGuard g{hipStreamCaptureModeRelaxed};
     AT_CUDA_CHECK(
         hipHostRegister(*ptr, roundSize, hipHostRegisterDefault));
+  }
+
+  HIPStreamMasqueradingAsCUDA get_current_stream() const override {
+    // get_current_stream() is called in contexts (such as allocation)
+    // where a device may not already be set. Set it before
+    // continuing.
+    at::OptionalDeviceGuard device_guard;
+    auto primary_ctx_device_index =
+        c10::hip::getDeviceIndexWithPrimaryContext();
+    if (primary_ctx_device_index.has_value()) {
+      device_guard.reset_device(
+          at::Device(at::DeviceType::CUDA, *primary_ctx_device_index));
+    }
+    return at::hip::getCurrentHIPStreamMasqueradingAsCUDA();
+  }
+
+  bool stream_is_capturing(HIPStreamMasqueradingAsCUDA s) const override {
+    hipStreamCaptureStatus status{hipStreamCaptureStatusNone};
+    C10_HIP_CHECK(hipStreamIsCapturing(s, &status));
+    return status != hipStreamCaptureStatusNone;
   }
 };
 

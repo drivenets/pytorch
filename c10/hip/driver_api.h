@@ -66,7 +66,7 @@
   _(hipStreamWriteValue32, 12000)           \
   _(hipDrvGetErrorString, 12000)
 
-#if defined(TORCH_HIP_VERSION) && (TORCH_HIP_VERSION >= 12030)
+#if defined(TORCH_HIP_VERSION) && (TORCH_HIP_VERSION >= 12080)
 #define C10_LIBHIP_DRIVER_API_OPTIONAL(_) \
   _(cuCtxFromGreenCtx, 12080)              \
   _(hipCtxGetCurrent, 12080)                \
@@ -75,10 +75,17 @@
   _(hipCtxSetCurrent, 12080)                \
   _(cuGreenCtxCreate, 12080)               \
   _(cuGreenCtxDestroy, 12080)              \
+  _(cuGreenCtxStreamCreate, 12080)         \
   _(cuDevSmResourceSplitByCount, 12080)    \
   _(hipDeviceGet, 12080)                    \
   _(hipDeviceGetDevResource, 12080)         \
   _(cuDevResourceGenerateDesc, 12080)      \
+  _(cuMulticastAddDevice, 12030)           \
+  _(cuMulticastBindMem, 12030)             \
+  _(cuMulticastCreate, 12030)              \
+  _(cuMulticastUnbind, 12030)
+#elif defined(TORCH_HIP_VERSION) && (TORCH_HIP_VERSION >= 12030)
+#define C10_LIBHIP_DRIVER_API_OPTIONAL(_) \
   _(cuMulticastAddDevice, 12030)           \
   _(cuMulticastBindMem, 12030)             \
   _(cuMulticastCreate, 12030)              \

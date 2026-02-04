@@ -654,7 +654,8 @@ struct HipMallocAsyncAllocator : public HIPAllocator {
       CreateContextFn context_recorder,
       size_t alloc_trace_max_entries,
       RecordContext when,
-      bool clearHistory) override {
+      bool clearHistory,
+      const std::vector<std::string>& skip_actions) override {
     TORCH_CHECK(
         false,
         "hipMallocAsync does not yet support recordHistory. "
@@ -783,7 +784,7 @@ struct HipMallocAsyncAllocator : public HIPAllocator {
         hipMemPoolSetAttribute(mempool, hipMemPoolAttrUsedMemHigh, &zero));
   }
 
-  SnapshotInfo snapshot(MempoolId_t mempool_id) override {
+  SnapshotInfo snapshot(MempoolId_t mempool_id, bool include_traces) override {
     TORCH_CHECK(
         false,
         "Calling snapshot with backend:hipMallocAsync is not meaningful. "

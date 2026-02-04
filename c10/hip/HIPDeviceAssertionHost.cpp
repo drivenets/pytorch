@@ -63,6 +63,9 @@ int dsa_get_device_count() {
 }
 
 bool dsa_check_if_all_devices_support_managed_memory() {
+#ifdef USE_ROCM
+  return true;
+#else
 // It looks as though this'll work best on HIP GPUs with Pascal
 // architectures or newer, per
 // https://developer.nvidia.com/blog/unified-memory-cuda-beginners/
@@ -75,6 +78,7 @@ bool dsa_check_if_all_devices_support_managed_memory() {
   return true;
 #else
   return false;
+#endif
 #endif
 }
 
@@ -295,11 +299,18 @@ DeviceAssertionsData* HIPKernelLaunchRegistry::
   C10_HIP_CHECK_WO_DSA(
       hipMallocManaged(&uvm_assertions_ptr, sizeof(DeviceAssertionsData)));
 
-#if HIPRT_VERSION >= 13000
-  cudaMemLocation cpuDevice;
+#if HIPRT_VERSION >= 13000 && !defined(USE_ROCM)
+  hipMemLocation cpuDevice;
   cpuDevice.type = hipMemLocationTypeDevice;
   cpuDevice.id = hipCpuDeviceId;
+#ifdef USE_ROCM
+  // hipify replaces hipMemAdvise -> hipMemAdvise, but we want v2
+#define hipMemAdvise hipMemAdvise_v2
+#endif
 #else
+  // might be a ROCm bug that using hipMemAdvise_v2 fails if
+  // hipMemLocationTypeDevice + hipCpuDeviceId, but using the v1 API sets
+  // hipMemLocationTypeHost + hipCpuDeviceId and passes
   const auto cpuDevice = hipCpuDeviceId;
 #endif
 

@@ -1,7 +1,7 @@
 #pragma once
 
-#include <c10/cuda/CUDAException.h>
-#include <c10/cuda/CUDAGuard.h>
+#include <c10/hip/HIPException.h>
+#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>
 #include <c10/util/Exception.h>
 #include <torch/csrc/distributed/c10d/symm_mem/nccl_dev_cap.hpp>
 #include <string>
@@ -62,7 +62,7 @@ class NCCLDevCommManager {
     if (it != group_to_comms_.end()) {
       return;
     }
-    c10::cuda::CUDAGuard guard(device_);
+    c10::hip::HIPGuardMasqueradingAsCUDA guard(device_);
     ncclDevComm devComm;
 
     // Initializer available from NCCL 2.29
@@ -91,10 +91,10 @@ class NCCLDevCommManager {
     // Best effort to destroy the device communicators. Skip if CUDA context has
     // exited.
     try {
-      c10::cuda::CUDAGuard guard(device_);
+      c10::hip::HIPGuardMasqueradingAsCUDA guard(device_);
       // Make sure all kernels have completed before destroying the device
       // communicator.
-      C10_CUDA_CHECK(cudaDeviceSynchronize());
+      C10_HIP_CHECK(hipDeviceSynchronize());
       for (auto& [_, comm_pair] : group_to_comms_) {
         auto& [comm, devcomm] = comm_pair;
         ncclDevCommDestroy(comm, &devcomm);

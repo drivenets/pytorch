@@ -4,6 +4,8 @@
 #include <c10/core/Allocator.h>
 #include <ATen/hip/impl/HIPCachingAllocatorMasqueradingAsCUDA.h>
 
+#include <memory>
+
 namespace at::cuda {
 
 // Keep BC only
@@ -18,7 +20,8 @@ using c10::MempoolId_t;
 // system allocator such as ncclMemAlloc.
 struct TORCH_HIP_CPP_API MemPool {
   MemPool(
-      c10::hip::HIPCachingAllocator::HIPAllocator* allocator = nullptr,
+      std::shared_ptr<c10::hip::HIPCachingAllocator::HIPAllocator> allocator =
+          nullptr,
       bool is_user_created = true,
       bool use_on_oom = false,
       bool no_split = false);
@@ -29,7 +32,6 @@ struct TORCH_HIP_CPP_API MemPool {
   ~MemPool();
 
   MempoolId_t id();
-  c10::hip::HIPCachingAllocator::HIPAllocator* allocator();
   int use_count();
   c10::DeviceIndex device();
   static MempoolId_t graph_pool_handle(bool is_user_created = true);
@@ -37,7 +39,6 @@ struct TORCH_HIP_CPP_API MemPool {
  private:
   static std::atomic<CaptureId_t> uid_;
   static std::atomic<CaptureId_t> uuid_;
-  c10::hip::HIPCachingAllocator::HIPAllocator* allocator_;
   bool is_user_created_;
   MempoolId_t id_;
   c10::DeviceIndex device_;

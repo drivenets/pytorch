@@ -2,8 +2,6 @@
 #include <ATen/hip/HIPContext.h>
 #include <ATen/hip/detail/DeviceThreadHandles.h>
 
-#if defined(CUDART_VERSION) || defined(USE_ROCM)
-
 namespace at::cuda {
 namespace {
 
@@ -49,5 +47,3 @@ hipsolverDnHandle_t getCurrentCUDASolverDnHandle() {
 }
 
 } // namespace at::cuda
-
-#endif // CUDART_VERSION

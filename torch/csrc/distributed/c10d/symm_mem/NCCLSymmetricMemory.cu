@@ -121,6 +121,10 @@ class NCCLSymmetricMemory : public SymmetricMemory {
     return rank_to_global_rank_dev_;
   };
 
+  size_t get_offset() override {
+    return 0;  // NCCLSymmetricMemory doesn't use offset
+  }
+
  private:
   std::shared_ptr<NCCLAllocation> allocation_;
   size_t buffer_size_;

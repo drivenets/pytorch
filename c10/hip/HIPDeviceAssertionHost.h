@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#ifdef USE_HIP
+#if defined(USE_HIP) || defined(USE_ROCM)
 #define TORCH_USE_HIP_DSA
 #endif
 
